@@ -11,3 +11,20 @@ flowchart LR
 
   UI1[CyberGuard UI<br/>Streamlit :8501] --- CG
   UI2[DriftCatcher UI<br/>Streamlit :8501] --- DC
+
+  ┌──────────────────────┐
+│   Background Plane   │
+│  (Runner Thread)     │
+│                      │
+│  stream → graph → DT │
+└─────────▲────────────┘
+          │
+          │ shared state
+          │
+┌─────────┴────────────┐
+│   UI Plane           │
+│  (Streamlit)         │
+│                      │
+│  read-only render    │
+└──────────────────────┘
+

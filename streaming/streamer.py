@@ -70,7 +70,8 @@ def stream_cicids(csv_path: str, topo: dict, speed_rows_per_sec: float = 50.0, c
         # basic cleanup
         chunk.columns = [c.strip() for c in chunk.columns]
 
-        for _, row in chunk.iterrows():
+        for row_raw in chunk.itertuples(index=False):
+            row = row_raw._asdict() 
             label = row.get("Label", "BENIGN")
             attack_family = normalize_attack_family(label)
 
@@ -87,7 +88,7 @@ def stream_cicids(csv_path: str, topo: dict, speed_rows_per_sec: float = 50.0, c
                 "dst_ip": dst_ip,
                 "dst_zone": dst_zone,
                 "dst_asset": dst_asset,
-                "features": row.to_dict(),   # all original numeric fields + Label
+                "features": row,   # all original numeric fields + Label
             }
 
             yield event
