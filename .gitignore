@@ -11,5 +11,5 @@ wheels/
 
 .DS_Store
 data/raw/
-# data/sample/
+# data/sample/c
 runtime/windows/
