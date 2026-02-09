@@ -46,16 +46,28 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for detailed deployment options.
 ## 🏗️ Architecture
 
 ```
-flowchart LR
-  S[Data Streamer<br/>CICIDS2017 replay] -->|windowed events| CG[CyberGuard<br/>LangGraph Agent]
-  CG -->|action| DT[Digital Twin<br/>Simulator]
-  CG -->|CSV window| DC[DriftCatcher API<br/>Drift Detection]
-  DC -->|trust + PSI| CG
-  DT -->|simulated effects| S
-  
-  UI[Streamlit Dashboard<br/>8080/8501] ---|shared state| CG
-  
-  Human[Human Operator] -->|approve/reject| UI
+┌─────────────────┐     ┌──────────────────┐     ┌─────────────────┐
+│  Data Streamer  │────►│  LangGraph Agent │────►│  Digital Twin   │
+│ (CICIDS2017)    │     │   (ReAct Loop)   │     │   (Simulator)   │
+└─────────────────┘     └──────────────────┘     └─────────────────┘
+         ▲                       │                         │
+         │                       │ CSV window              │
+         │                       ▼                         │
+         │              ┌─────────────────┐               │
+         │              │ DriftCatcher API│               │
+         │              │ (Drift/Retrain) │               │
+         │              └─────────────────┘               │
+         │                       │ trust + PSI            │
+         │                       ▼                         │
+         └───────────────────────┴─────────────────────────┘
+                                 │
+                    ┌────────────┴────────────┐
+                    │                         │
+                    ▼                         ▼
+         ┌────────────────────┐    ┌──────────────────┐
+         │ Streamlit Dashboard│◄───│  Human Operator  │
+         │   (8080/8501)      │    │ (Approve/Reject) │
+         └────────────────────┘    └──────────────────┘
 ```
 
 ### Components
