@@ -1,0 +1,114 @@
+version: "0.1"
+name: "CyberGuard Demo Topology"
+description: "A small virtual network for streaming + digital twin simulation."
+
+# Global action catalog (used for consistent semantics + cost modeling)
+actions:
+  block_ip:
+    description: "Block a source IP at the virtual perimeter firewall."
+    cost: low
+    reversibility: high
+    scope: ip
+
+  quarantine_host:
+    description: "Quarantine a host (drops/denies traffic to the host)."
+    cost: medium
+    reversibility: high
+    scope: host
+
+  restart_service:
+    description: "Restart a service on a host (simulates recovery)."
+    cost: low
+    reversibility: high
+    scope: host
+
+  isolate_host:
+    description: "Isolate host from network (strong containment)."
+    cost: high
+    reversibility: medium
+    scope: host
+
+  revoke_access:
+    description: "Revoke credentials / access tokens tied to a host or user."
+    cost: medium
+    reversibility: medium
+    scope: identity
+
+  monitor:
+    description: "Take no disruptive action; increase monitoring and log context."
+    cost: very_low
+    reversibility: high
+    scope: none
+
+# Zones represent coarse trust boundaries.
+zones:
+  external:
+    cidr: "0.0.0.0/0"
+    risk: high
+    default_actions: [block_ip, monitor]
+
+  dmz:
+    cidr: "192.168.10.0/24"
+    risk: medium
+    default_actions: [quarantine_host, restart_service, monitor]
+
+  internal:
+    cidr: "10.0.0.0/24"
+    risk: critical
+    default_actions: [isolate_host, revoke_access, monitor]
+
+# Concrete assets in the environment.
+assets:
+  WebServer_1:
+    ip: "192.168.10.1"
+    zone: dmz
+    risk: medium
+    tags: ["http", "public-facing"]
+    allowed_actions: [quarantine_host, restart_service, monitor]
+
+  DB_Server:
+    ip: "10.0.0.5"
+    zone: internal
+    risk: critical
+    tags: ["database", "sensitive"]
+    allowed_actions: [isolate_host, revoke_access, monitor]
+
+# How streamed CICIDS rows get tagged into this world.
+# Keep this minimal: you can start with deterministic mapping rules.
+mapping:
+  fields:
+    src_ip: "Src IP"
+    dst_ip: "Dst IP"
+  strategy: "hash_to_asset"
+  # If CICIDS doesn't have real IPs (often it doesn't in the features),
+  # your streamer can synthesize src/dst IPs and then apply these rules.
+
+  # For the demo: map some portion of traffic to DMZ vs Internal assets.
+  hash_to_asset:
+    # If destination is "dmz", route to WebServer_1; if "internal", route to DB_Server.
+    # Your streamer decides dst_zone per row (e.g., by label/attack type/round-robin).
+    dmz_default_asset: "WebServer_1"
+    internal_default_asset: "DB_Server"
+
+# Decision hints (optional): NOT hard rules, just bias / affordances.
+# Your LangGraph agent can use these as priors.
+policy_hints:
+  - when:
+      dst_zone: "dmz"
+      attack_family_in: ["PortScan", "BruteForce", "WebAttack"]
+    prefer_actions: ["quarantine_host", "block_ip", "monitor"]
+
+  - when:
+      dst_zone: "internal"
+      attack_family_in: ["Infiltration", "DDoS", "Botnet", "DataExfiltration"]
+    prefer_actions: ["isolate_host", "revoke_access", "monitor"]
+
+# Model trust integration: how CyberGuard interprets DriftCatcher outputs.
+model_trust:
+  levels: ["high", "medium", "low"]
+  default_level: "high"
+  degrade_on:
+    # These are example thresholds; you can align them with DriftCatcher's PSI bands.
+    psi_medium: 0.10
+    psi_low: 0.20
+  per_zone: true
