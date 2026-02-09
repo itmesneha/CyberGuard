@@ -1,0 +1,26 @@
+# Docker specific
+runtime/
+*.pyc
+__pycache__/
+*.log
+
+# Python
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data (optionally exclude large datasets)
+# data/raw/*.csv

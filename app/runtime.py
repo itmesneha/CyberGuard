@@ -23,3 +23,7 @@ class SharedRuntime:
     decision_history: List[Dict[str, Any]] = field(default_factory=list)  # history of significant decisions
     pending_approvals: List[Dict[str, Any]] = field(default_factory=list)  # actions awaiting human approval
     approved_actions: Dict[str, bool] = field(default_factory=dict)  # action_id -> approved/rejected
+    
+    # Retraining tracking
+    retraining_jobs: Dict[str, Dict[str, Any]] = field(default_factory=dict)  # zone -> job info
+    retraining_history: List[Dict[str, Any]] = field(default_factory=list)  # completed jobs

@@ -70,6 +70,8 @@ try:
         drift_checks = getattr(shared, 'drift_checks', [])
         decision_context = getattr(shared, 'decision_context', None)
         decision_history = getattr(shared, 'decision_history', [])
+        retraining_jobs = getattr(shared, 'retraining_jobs', {})
+        retraining_history = getattr(shared, 'retraining_history', [])
         error = getattr(shared, 'error', None)
 
     if error:
@@ -129,6 +131,46 @@ try:
                 
                 st.markdown("---")
 
+    # Model Retraining Panel
+    if retraining_jobs or retraining_history:
+        st.markdown("---")
+        st.subheader("🤖 Model Retraining - Digital Twin Agent")
+        
+        # Active retraining jobs
+        if retraining_jobs:
+            st.info(f"🔄 {len(retraining_jobs)} Active Retraining Job(s)")
+            for zone, job in retraining_jobs.items():
+                with st.container():
+                    col1, col2, col3 = st.columns([2, 2, 1])
+                    with col1:
+                        st.metric("Zone", zone)
+                        st.caption(f"Job ID: {job.get('job_id', 'N/A')[:8]}...")
+                    with col2:
+                        status = job.get('status', 'unknown')
+                        status_emoji = {"analyzing": "🔍", "retraining": "🔄", "completed": "✅", "failed": "❌"}.get(status, "⚪")
+                        st.metric("Status", f"{status_emoji} {status.upper()}")
+                        st.caption(f"Started: {job.get('started_at', 'N/A')}")
+                    with col3:
+                        psi = job.get('psi', 0)
+                        st.metric("PSI", f"{psi:.4f}")
+                    st.progress(0.5 if status == 'analyzing' else 0.8 if status == 'retraining' else 1.0)
+                    st.markdown("---")
+        
+        # Retraining history
+        if retraining_history:
+            with st.expander("📋 Retraining History", expanded=False):
+                history_rows = []
+                for record in retraining_history[-10:]:  # Show last 10
+                    history_rows.append({
+                        "Zone": record.get('zone', 'N/A'),
+                        "Started": record.get('started_at', 'N/A'),
+                        "Completed": record.get('completed_at', 'N/A'),
+                        "Status": record.get('status', 'unknown'),
+                        "Retrained": "✅" if record.get('retraining_completed', False) else "❌",
+                        "PSI": f"{record.get('psi', 0):.4f}"
+                    })
+                if history_rows:
+                    st.dataframe(pd.DataFrame(history_rows), use_container_width=True, hide_index=True)
 
     # Decision Inspector Panel - only show when significant action is taken
     if decision_context:

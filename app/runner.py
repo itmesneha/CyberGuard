@@ -258,8 +258,72 @@ def run_simulation(shared, csv_path: str, speed_rows_per_sec: float, max_rows: i
                         
                         with shared.lock:
                             shared.trace = list(getattr(global_state, 'trace', []))
+                        
+                        # Trigger digital twin agent if drift is significant and no job running
+                        if psi >= 0.1 and zone not in shared.retraining_jobs:
+                            print(f"[RETRAINING] Triggering digital twin analysis for {zone} (PSI={psi:.4f})")
+                            job_response = drift_client.start_digital_twin_analysis(csv_path, zone)
+                            if job_response:
+                                job_id = job_response.get('job_id')
+                                if job_id:
+                                    with shared.lock:
+                                        shared.retraining_jobs[zone] = {
+                                            'job_id': job_id,
+                                            'status': 'analyzing',
+                                            'zone': zone,
+                                            'psi': psi,
+                                            'started_at': time.strftime('%Y-%m-%d %H:%M:%S'),
+                                            'csv_path': csv_path
+                                        }
+                                    print(f"[RETRAINING] Started job {job_id} for {zone}")
+                                else:
+                                    print(f"[RETRAINING] No job_id in response: {job_response}")
+                            else:
+                                print(f"[RETRAINING] Failed to start digital twin analysis for {zone}")
                     else:
                         print(f"[DRIFT] No response from DriftCatcher API for {zone}")
+            
+            # Poll retraining job statuses
+            zones_to_check = list(shared.retraining_jobs.keys())
+            for zone in zones_to_check:
+                job_info = shared.retraining_jobs[zone]
+                job_id = job_info['job_id']
+                
+                job_status = drift_client.get_digital_twin_status(job_id)
+                if job_status:
+                    status = job_status.get('status', 'unknown')
+                    with shared.lock:
+                        shared.retraining_jobs[zone]['status'] = status
+                        shared.retraining_jobs[zone]['last_updated'] = time.strftime('%Y-%m-%d %H:%M:%S')
+                    
+                    # If completed, update trust and move to history
+                    if status in ['completed', 'failed']:
+                        recommendation = job_status.get('recommendation', {})
+                        retraining_done = job_status.get('retraining_completed', False)
+                        
+                        print(f"[RETRAINING] Job {job_id} for {zone}: {status}")
+                        if retraining_done:
+                            print(f"[RETRAINING] Retraining completed for {zone}, resetting trust to HIGH")
+                            # Reset trust to high after successful retraining
+                            with shared.lock:
+                                shared.model_trust[zone] = {
+                                    'level': 'high',
+                                    'psi': 0.0,
+                                    'decision': 'retrained',
+                                    'notes': 'Model retrained successfully',
+                                    'last_checked': time.strftime('%Y-%m-%d %H:%M:%S'),
+                                    'window_rows': 0
+                                }
+                        
+                        # Move to history
+                        with shared.lock:
+                            job_record = dict(shared.retraining_jobs[zone])
+                            job_record['completed_at'] = time.strftime('%Y-%m-%d %H:%M:%S')
+                            job_record['recommendation'] = recommendation
+                            job_record['retraining_completed'] = retraining_done
+                            shared.retraining_history.append(job_record)
+                            shared.retraining_history = shared.retraining_history[-20:]  # Keep last 20
+                            del shared.retraining_jobs[zone]
 
             if max_rows and shared.processed >= max_rows:
                 break

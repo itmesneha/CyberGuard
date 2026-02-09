@@ -1,7 +1,7 @@
 [project]
 name = "cyberguard"
 version = "0.1.0"
-description = "Add your description here"
+description = "Autonomous cyber defense system with trust-aware decision making"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -13,3 +13,6 @@ dependencies = [
     "streamlit>=1.30.0",
     "watchdog>=6.0.0",
 ]
+
+[tool.setuptools]
+packages = ["agents", "app", "digital_twin", "streaming", "tools"]
