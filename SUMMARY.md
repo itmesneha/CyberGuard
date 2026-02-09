@@ -2,15 +2,33 @@
 
 ## What is CyberGuard?
 
-CyberGuard is an **autonomous, trust-aware cyber defense system** that uses AI agents to protect critical infrastructure. It combines:
+CyberGuard is an **autonomous, trust-aware cyber defense system** powered by **agentic AI using the ReAct (Reasoning + Acting) pattern**. It combines:
 
-- **LangGraph agents** for autonomous decision-making
-- **Drift detection** to monitor ML model confidence
-- **Digital twin simulation** for safe action testing
-- **Human-in-the-loop** approval for destructive actions
-- **Explainable AI** with full decision context
+- **ReAct Agent Loop** - LangGraph agent implementing continuous reasoning and action cycles
+- **Agentic Decision-Making** - Autonomous evaluation of threats with explicit reasoning chains
+- **Drift Detection** - Trust-aware behavior adjustment based on ML model confidence
+- **Digital Twin Simulation** - Safe testing environment for agent actions
+- **Human-in-the-Loop** - Approval workflow with full reasoning context
+- **Explainable AI** - Complete decision traces showing agent's thought process
 
-## Core Innovation
+## Core Innovation: Agentic AI with ReAct
+
+**ReAct Pattern Implementation:** CyberGuard implements a true agentic AI system using the ReAct paradigm:
+
+1. **Reasoning Phase:**
+   - Observes network events and reasons about threat severity
+   - Thinks through optimal responses considering trust, zone, history
+   - Generates explicit justification for every decision
+
+2. **Acting Phase:**
+   - Executes defensive actions based on reasoning
+   - Tests actions in digital twin before production
+   - Requests human approval with full reasoning chain
+
+3. **Continuous Loop:**
+   - Each action's outcome informs next reasoning cycle
+   - Agent adapts thresholds based on approval patterns
+   - Learning from human feedback improves future decisions
 
 **Trust-Aware Decision Making:** The system adjusts its behavior based on ML model drift:
 - **High Trust (PSI < 0.1):** Fast, autonomous responses
@@ -19,9 +37,26 @@ CyberGuard is an **autonomous, trust-aware cyber defense system** that uses AI a
 
 This ensures the system degrades gracefully when model confidence drops, preventing potentially harmful actions during high uncertainty.
 
+## Why Agentic AI?
+
+CyberGuard represents a **new paradigm in cybersecurity** - moving from rule-based systems to **autonomous agents that reason and act**:
+
+**Traditional Systems:**
+- Static rules and thresholds
+- No context awareness
+- No reasoning transparency
+- No adaptation to uncertainty
+
+**CyberGuard Agentic AI:**
+- **Dynamic reasoning** about threats in context
+- **Adaptive thresholds** based on model confidence
+- **Explainable decisions** with full reasoning chains
+- **Graceful degradation** when uncertainty is high
+- **Human-AI collaboration** with rich context for approval
+
 ## Key Components
 
-### 1. LangGraph Agent (Brain)
+### 1. ReAct Agent (Brain)
 ```
 observe (classify attack)
   ↓

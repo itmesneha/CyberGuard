@@ -6,11 +6,14 @@ CyberGuard uses LangGraph agents to make real-time security decisions, combining
 
 ## 🎯 Key Features
 
-- **🤖 LangGraph Agent:** Autonomous decision-making with observe → think → act workflow
+- **🤖 Agentic AI (ReAct Loop):** Autonomous LangGraph agent implementing the ReAct pattern (Reasoning + Acting)
+  - **Observe:** Reason about incoming events and classify threats
+  - **Think:** Reason about optimal actions based on trust, zone, and attack patterns
+  - **Act:** Execute decisions or request human approval
 - **📊 Drift Detection:** Model trust based on PSI (Population Stability Index) scores
 - **🔄 Digital Twin:** Safe simulation environment for testing defensive actions
-- **👤 Human-in-the-Loop:** All destructive actions require human approval
-- **🔍 Explainable AI:** Full decision context with policy rules and trust metrics
+- **👤 Human-in-the-Loop:** All destructive actions require human approval with full context
+- **🔍 Explainable AI:** Full decision context with policy rules, trust metrics, and reasoning chains
 - **🎨 Real-time Dashboard:** Streamlit UI with live event tracking and approval panels
 - **🔄 Auto-Retraining:** LLM-driven model retraining when drift is detected
 
@@ -72,12 +75,21 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed architecture documentation.
 CSV Event → Parse & Enrich → Window by Zone → LangGraph Agent
 ```
 
-### 2. Agent Decision Flow
+### 2. ReAct Agent Loop (Reasoning + Acting)
 ```
-Observe (classify attack) 
-  → Think (trust-aware decision with zone/attack thresholds)
-  → Act (execute or await approval)
+Observe (REASONING: classify attack, analyze threat)
+  ↓
+Think (REASONING: evaluate trust, zone criticality, attack patterns)
+  ↓
+Act (ACTION: execute defensive measure or request approval)
+  ↓
+Observe (REASONING: analyze results) → Loop continues
 ```
+
+**ReAct Pattern Implementation:**
+- **Reasoning Steps:** Agent reasons about event context, model trust, historical patterns
+- **Acting Steps:** Agent takes defensive actions (quarantine, isolate, escalate)
+- **Continuous Loop:** Each action's outcome feeds back into next observation cycle
 
 ### 3. Trust-Aware Actions
 

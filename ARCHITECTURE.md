@@ -1,7 +1,28 @@
 # CyberGuard Architecture
 
 ## Overview
-CyberGuard is an **autonomous, trust-aware cyber defense system** that uses LangGraph agents to make real-time security decisions with human-in-the-loop oversight. The system combines network traffic analysis, drift detection, digital twin simulation, and explainable AI to protect critical infrastructure.
+CyberGuard is an **autonomous, trust-aware cyber defense system** powered by an **agentic AI implementing the ReAct (Reasoning + Acting) pattern**. The system uses LangGraph agents to make real-time security decisions with human-in-the-loop oversight, combining network traffic analysis, drift detection, digital twin simulation, and explainable AI to protect critical infrastructure.
+
+### ReAct Agent Architecture
+The core agent follows the **ReAct paradigm**, alternating between reasoning about the environment and taking actions:
+
+**Reasoning Phase (Observe + Think):**
+- Analyzes incoming network events
+- Classifies attack types and severity
+- Evaluates model trust and drift metrics
+- Considers zone criticality and historical patterns
+- Formulates action plan with justification
+
+**Acting Phase (Act):**
+- Executes defensive actions (quarantine, isolate, monitor)
+- Applies actions to digital twin for simulation
+- Requests human approval for destructive actions
+- Logs decisions with full reasoning chain
+
+**Continuous Loop:**
+- Each action's outcome becomes input for next reasoning cycle
+- Agent learns from approval/rejection patterns
+- Adapts thresholds based on trust levels
 
 ## High-Level Architecture
 
@@ -46,14 +67,31 @@ CyberGuard is an **autonomous, trust-aware cyber defense system** that uses Lang
 CSV File → Stream Events → Window by Zone → Flush to CSV → Drift Check
 ```
 
-### 2. **LangGraph Agent (Decision Brain)**
+### 2. **LangGraph Agent (Decision Brain) - ReAct Implementation**
 
 #### **Agent Graph Structure** (`agents/graph.py`)
 ```
-observe → think → act
-   ↑                ↓
-   └────────────────┘
+┌─────────────────────────────────────┐
+│         ReAct Agent Loop            │
+├─────────────────────────────────────┤
+│                                     │
+│  observe (REASONING)                │
+│    ↓                                │
+│  think (REASONING)                  │
+│    ↓                                │
+│  act (ACTION)                       │
+│    ↓                                │
+│  observe (REASONING on results)     │
+│    ↑                                │
+│    └──────────── loop ──────────┘   │
+└─────────────────────────────────────┘
 ```
+
+**ReAct Pattern Benefits:**
+- **Explainability:** Every action has explicit reasoning
+- **Adaptability:** Agent adjusts behavior based on trust/drift
+- **Traceability:** Complete reasoning chain logged
+- **Human Oversight:** Reasoning visible for approval decisions
 
 #### **Node Functions** (`agents/nodes.py`)
 
