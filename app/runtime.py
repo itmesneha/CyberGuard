@@ -19,3 +19,7 @@ class SharedRuntime:
     recent_attacks: List[Dict[str, Any]] = field(default_factory=list)  # for UI table
     model_trust: Dict[str, Dict[str, Any]] = field(default_factory=dict)  # zone -> trust info
     drift_checks: List[Dict[str, Any]] = field(default_factory=list)  # history of drift checks
+    decision_context: Optional[Dict[str, Any]] = None  # context for last significant decision
+    decision_history: List[Dict[str, Any]] = field(default_factory=list)  # history of significant decisions
+    pending_approvals: List[Dict[str, Any]] = field(default_factory=list)  # actions awaiting human approval
+    approved_actions: Dict[str, bool] = field(default_factory=dict)  # action_id -> approved/rejected

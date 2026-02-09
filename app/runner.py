@@ -40,6 +40,8 @@ def run_simulation(shared, csv_path: str, speed_rows_per_sec: float, max_rows: i
             shared.recent_attacks = []
             shared.model_trust = {}
             shared.drift_checks = []
+            shared.decision_context = None
+            shared.decision_history = []
             shared.error = None
 
         for event in stream_cicids(csv_path=csv_path, topo=topology, speed_rows_per_sec=speed_rows_per_sec):
@@ -64,7 +66,6 @@ def run_simulation(shared, csv_path: str, speed_rows_per_sec: float, max_rows: i
                     shared.recent_attacks = shared.recent_attacks[-50:]
 
             # LangGraph step
-            print(f"[runner] BEFORE invoke: attack_family={event.get('attack_family', 'benign')}, event={event}")
             if hasattr(global_state, "last_event"):
                 global_state.last_event = event
                 global_state = graph.invoke(global_state)
@@ -77,14 +78,85 @@ def run_simulation(shared, csv_path: str, speed_rows_per_sec: float, max_rows: i
                 last_action = global_state.get("last_action")
                 hosts = global_state.get("hosts")
                 trace = global_state.get("trace", [])
-            # Print after invoke to see if event changed
-            print(f"[runner] AFTER invoke: last_event={getattr(global_state, 'last_event', None) if hasattr(global_state, 'last_event') else global_state.get('last_event', None)}")
 
             # apply action if any and update UI state atomically
             with shared.lock:
                 if last_action:
-                    twin.apply_action(last_action)
-                    shared.last_action = last_action
+                    action_type = last_action.get('type', '')
+                    needs_approval = last_action.get('needs_approval', False)
+                    action_id = f"{time.time()}_{action_type}_{last_action.get('target', '')}"
+                    
+                    if needs_approval:
+                        # Check if already approved/rejected
+                        if action_id in shared.approved_actions:
+                            if shared.approved_actions[action_id]:
+                                # Approved - execute action
+                                twin.apply_action(last_action)
+                                shared.last_action = last_action
+                                print(f"[APPROVAL] Action {action_id} APPROVED and EXECUTED")
+                            else:
+                                # Rejected - don't execute
+                                shared.last_action = {**last_action, 'status': 'rejected'}
+                                print(f"[APPROVAL] Action {action_id} REJECTED")
+                            # Remove from approved_actions after handling
+                            del shared.approved_actions[action_id]
+                        else:
+                            # Needs approval - add to pending
+                            pending_action = {
+                                'id': action_id,
+                                'action': dict(last_action),
+                                'event': dict(event),
+                                'timestamp': time.strftime('%Y-%m-%d %H:%M:%S'),
+                                'zone': event.get('dst_zone', ''),
+                                'trust_level': shared.model_trust.get(event.get('dst_zone', ''), {}).get('level', 'unknown'),
+                                'psi': shared.model_trust.get(event.get('dst_zone', ''), {}).get('psi'),
+                                'approval_reason': last_action.get('approval_reason', '')
+                            }
+                            # Only add if not already pending
+                            if not any(p['id'] == action_id for p in shared.pending_approvals):
+                                shared.pending_approvals.append(pending_action)
+                                print(f"[APPROVAL] Action {action_id} added to pending approvals")
+                            shared.last_action = {**last_action, 'status': 'pending_approval'}
+                    else:
+                        # No approval needed - execute immediately
+                        twin.apply_action(last_action)
+                        shared.last_action = last_action
+                    
+                    # Check if this is a significant action (not just monitor or None)
+                    action_type = last_action.get('type', '')
+                    if action_type in ['quarantine_host', 'isolate_host', 'escalate']:
+                        # Capture decision context for Decision Inspector
+                        zone = event.get('dst_zone', '')
+                        trust_info = shared.model_trust.get(zone, {})
+                        
+                        # Build policy rule explanation
+                        attack_count = sum(
+                            1 for e in getattr(global_state, 'recent_events', [])[-100:]
+                            if e.get("dst_asset") == event.get("dst_asset") and e.get("attack_family", "benign") != "benign"
+                        )
+                        trust_level = trust_info.get('level', 'high')
+                        psi = trust_info.get('psi')
+                        
+                        # Get the last few trace entries for this decision
+                        decision_trace = [t for t in trace[-10:] if t.get('node') in ['observe', 'think', 'act']]
+                        
+                        shared.decision_context = {
+                            'timestamp': time.strftime('%Y-%m-%d %H:%M:%S'),
+                            'event': dict(event),
+                            'action': dict(last_action),
+                            'zone': zone,
+                            'trust_level': trust_level,
+                            'psi': psi,
+                            'attack_count': attack_count,
+                            'policy_rule': last_action.get('reason', ''),
+                            'trace': decision_trace,
+                            'hosts_snapshot': {k: v.model_dump() if hasattr(v, 'model_dump') else v for k, v in hosts.items()} if hosts else {}
+                        }
+                        
+                        # Add to decision history
+                        shared.decision_history.append(shared.decision_context)
+                        shared.decision_history = shared.decision_history[-20:]  # keep last 20
+                
                 if hosts:
                     shared.hosts = {k: v.model_dump() if hasattr(v, 'model_dump') else v for k, v in hosts.items()}
                 shared.trace = list(trace)  # keep full trace for debugging
