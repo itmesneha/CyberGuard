@@ -66,6 +66,8 @@ try:
         hosts = shared.hosts
         trace = shared.trace
         recent_attacks = shared.recent_attacks
+        model_trust = getattr(shared, 'model_trust', {})
+        drift_checks = getattr(shared, 'drift_checks', [])
         error = getattr(shared, 'error', None)
 
     if error:
@@ -89,6 +91,12 @@ try:
             st.dataframe(pd.DataFrame(recent_attacks))
         else:
             st.caption("No attacks seen yet.")
+        
+        st.subheader("Drift Check History (last 50)")
+        if drift_checks:
+            st.dataframe(pd.DataFrame(drift_checks), use_container_width=True)
+        else:
+            st.caption("No drift checks yet.")
 
     with right:
         st.subheader("Host Status")
@@ -100,13 +108,48 @@ try:
         else:
             st.caption("No host state yet.")
 
+        st.subheader("Model Trust & Drift (per Zone)")
+        if model_trust:
+            trust_rows = []
+            for zone, info in model_trust.items():
+                trust_rows.append({
+                    "Zone": zone,
+                    "Trust Level": info.get('level', 'unknown'),
+                    "PSI": f"{info.get('psi', 0):.4f}" if info.get('psi') is not None else "N/A",
+                    "Decision": info.get('decision', 'unknown'),
+                    "Last Checked": info.get('last_checked', ''),
+                    "Window Rows": info.get('window_rows', 0)
+                })
+            st.dataframe(pd.DataFrame(trust_rows), use_container_width=True)
+        else:
+            st.caption("No drift checks yet.")
+
         st.subheader("LangGraph Trace (only non-benign attacks)")
         if trace:
             # Show all node steps for attack events, with clear descriptions
             summary_rows = []
             for t in trace:
-                event = t.get('event', {})
                 node = t.get('node', '').lower()
+                
+                # Handle drift_check nodes separately first
+                if node == 'drift_check':
+                    zone = t.get('zone', '')
+                    psi = t.get('psi')
+                    drift_decision = t.get('decision', 'monitor')
+                    trust_level = t.get('trust_level', 'unknown')
+                    drift_notes = t.get('notes', '')
+                    window_rows = t.get('window_rows', 0)
+                    if psi is not None:
+                        summary = f"Drift Check [{zone}]: PSI={psi:.4f}, Decision={drift_decision}, Trust={trust_level}, Rows={window_rows}"
+                    else:
+                        summary = f"Drift Check [{zone}]: PSI=N/A, Decision={drift_decision}, Trust={trust_level}, Rows={window_rows}"
+                    if drift_notes:
+                        summary += f" — {drift_notes}"
+                    summary_rows.append({"Node": node, "Summary": summary})
+                    continue
+                
+                # Handle attack-related nodes
+                event = t.get('event', {})
                 decision = t.get('decision')
                 msg = t.get('msg', '').lower()
                 attack = event.get('attack_family', 'benign').lower()
@@ -114,7 +157,7 @@ try:
                 dst_ip = event.get('dst_ip', '')
                 dst_asset = event.get('dst_asset', '')
                 dst_zone = event.get('dst_zone', '')
-                label = event.get('label', '')
+                
                 # Only show for attacks
                 if attack != 'benign':
                     if node == 'think':
@@ -138,6 +181,7 @@ try:
                     elif node == 'observe':
                         summary = f"Observed attack event: {attack} from {src_ip} to {dst_asset} ({dst_zone})"
                         summary_rows.append({"Node": node, "Summary": summary})
+            
             if summary_rows:
                 st.dataframe(
                     pd.DataFrame(summary_rows),

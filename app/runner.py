@@ -9,6 +9,7 @@ from streaming.streamer import stream_cicids
 from streaming.windowing import WindowBuffer
 from agents.graph import build_graph
 from agents.state import CyberGuardState, HostState  # if you have HostState
+from tools.driftcatcher_client import DriftCatcherClient
 
 def run_simulation(shared, csv_path: str, speed_rows_per_sec: float, max_rows: int = 0):
     try:
@@ -24,6 +25,7 @@ def run_simulation(shared, csv_path: str, speed_rows_per_sec: float, max_rows: i
         global_state = CyberGuardState(hosts=host_state)
 
         window_buffer = WindowBuffer(out_dir="runtime/windows", max_rows=500)
+        drift_client = DriftCatcherClient()
 
         with shared.lock:
             shared.running = True
@@ -36,6 +38,8 @@ def run_simulation(shared, csv_path: str, speed_rows_per_sec: float, max_rows: i
             shared.hosts = {k: v.model_dump() for k, v in host_state.items()}
             shared.trace = []
             shared.recent_attacks = []
+            shared.model_trust = {}
+            shared.drift_checks = []
             shared.error = None
 
         for event in stream_cicids(csv_path=csv_path, topo=topology, speed_rows_per_sec=speed_rows_per_sec):
@@ -90,6 +94,100 @@ def run_simulation(shared, csv_path: str, speed_rows_per_sec: float, max_rows: i
             if flushes:
                 with shared.lock:
                     shared.window_flushes += len(flushes)
+                
+                # Check drift for each flushed window
+                for flush in flushes:
+                    zone = flush['zone']
+                    csv_path = flush['csv_path']
+                    n_rows = flush['n_rows']
+                    
+                    # Call DriftCatcher API
+                    print(f"[DRIFT] Checking drift for {zone} with {n_rows} rows from {csv_path}")
+                    drift_result = drift_client.check_drift(csv_path)
+                    
+                    if drift_result:
+                        print(f"[DRIFT] API response: {drift_result}")
+                        
+                        # Parse the actual API response format
+                        drift_results = drift_result.get('drift_results', {})
+                        psi = drift_results.get('overall_psi')
+                        n_drifted = drift_results.get('n_drifted_features', 0)
+                        total_features = drift_results.get('total_features', 0)
+                        drifted_features = drift_results.get('drifted_features', [])
+                        
+                        # Create decision based on PSI threshold and number of drifted features
+                        # PSI < 0.1: no drift (high trust)
+                        # 0.1 <= PSI < 0.25: moderate drift (monitor)
+                        # PSI >= 0.25: high drift (retrain)
+                        if psi is not None:
+                            if psi < 0.1:
+                                decision = 'monitor'
+                                trust_level = 'high'
+                                notes = f'Low drift detected. {n_drifted}/{total_features} features drifted.'
+                            elif psi < 0.25:
+                                decision = 'monitor'
+                                trust_level = 'medium'
+                                notes = f'Moderate drift detected. {n_drifted}/{total_features} features drifted.'
+                            else:
+                                decision = 'retrain'
+                                trust_level = 'low'
+                                top_drifted = ', '.join([f"{feat}({val:.3f})" for feat, val in drifted_features[:3]])
+                                notes = f'High drift! {n_drifted}/{total_features} features drifted. Top: {top_drifted}'
+                        else:
+                            decision = 'unknown'
+                            trust_level = 'unknown'
+                            notes = 'No PSI value returned from API'
+                        
+                        print(f"[DRIFT] Zone: {zone}, PSI: {psi}, Decision: {decision}, Trust: {trust_level}")
+                        
+                        with shared.lock:
+                            shared.model_trust[zone] = {
+                                'level': trust_level,
+                                'psi': psi,
+                                'decision': decision,
+                                'notes': notes,
+                                'last_checked': time.strftime('%Y-%m-%d %H:%M:%S'),
+                                'window_rows': n_rows
+                            }
+                            
+                            # Add to drift check history
+                            shared.drift_checks.append({
+                                'zone': zone,
+                                'psi': psi,
+                                'decision': decision,
+                                'notes': notes,
+                                'timestamp': time.strftime('%Y-%m-%d %H:%M:%S'),
+                                'window_rows': n_rows
+                            })
+                            # Keep only last 50 drift checks
+                            shared.drift_checks = shared.drift_checks[-50:]
+                        
+                        # Update global_state.model_trust and add trace entry
+                        if hasattr(global_state, 'model_trust'):
+                            from agents.state import ModelTrust
+                            global_state.model_trust[zone] = ModelTrust(
+                                level=trust_level,
+                                last_checked=time.strftime('%Y-%m-%d %H:%M:%S'),
+                                reason=f"PSI: {psi}, Decision: {decision}, {notes}"
+                            )
+                        
+                        # Add trace entry for drift check
+                        trace_entry = {
+                            'node': 'drift_check',
+                            'zone': zone,
+                            'psi': psi,
+                            'decision': decision,
+                            'trust_level': trust_level,
+                            'notes': notes,
+                            'window_rows': n_rows
+                        }
+                        if hasattr(global_state, 'trace'):
+                            global_state.trace.append(trace_entry)
+                        
+                        with shared.lock:
+                            shared.trace = list(getattr(global_state, 'trace', []))
+                    else:
+                        print(f"[DRIFT] No response from DriftCatcher API for {zone}")
 
             if max_rows and shared.processed >= max_rows:
                 break
