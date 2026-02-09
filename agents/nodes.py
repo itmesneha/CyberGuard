@@ -1,7 +1,16 @@
 from agents.state import CyberGuardState
 
 def observe_node(state: CyberGuardState) -> CyberGuardState:
-    state.trace.append({"node": "observe", "msg": "Observed last_event"})
+    import copy
+    event = copy.deepcopy(state.last_event)
+    attack = event.get("attack_family", "benign") if event else "benign"
+    # Only log attacks
+    if event and attack != "benign":
+        state.trace.append({
+            "node": "observe",
+            "event": event,
+            "msg": "Observed attack event"
+        })
     # No trace truncation; keep full trace
     # Do NOT modify state.last_event here!
     return state
@@ -84,11 +93,13 @@ def think_node(state: CyberGuardState) -> CyberGuardState:
     # Deep copy the event to avoid accidental mutation
     import copy
     full_event = copy.deepcopy(state.last_event)
-    state.trace.append({
-        "node": "think",
-        "event": full_event,  # full event with all fields
-        "decision": state.last_action
-    })
+    attack = full_event.get("attack_family", "benign") if full_event else "benign"
+    if full_event and attack != "benign":
+        state.trace.append({
+            "node": "think",
+            "event": full_event,
+            "decision": state.last_action
+        })
 
     # Removed writing full trace to file for performance
 
@@ -97,6 +108,16 @@ def think_node(state: CyberGuardState) -> CyberGuardState:
     return state
 
 def act_node(state: CyberGuardState) -> CyberGuardState:
-    state.trace.append({"node": "act", "msg": f"Action ready: {state.last_action}"})
+    import copy
+    event = copy.deepcopy(state.last_event)
+    attack = event.get("attack_family", "benign") if event else "benign"
+    # Only log attacks
+    if event and attack != "benign":
+        state.trace.append({
+            "node": "act",
+            "event": event,
+            "msg": f"Action ready: {state.last_action}",
+            "decision": state.last_action
+        })
     # No trace truncation; keep full trace
     return state

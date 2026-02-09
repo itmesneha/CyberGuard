@@ -100,7 +100,7 @@ try:
         else:
             st.caption("No host state yet.")
 
-        st.subheader("LangGraph Trace (last 50, actions and non-benign attacks)")
+        st.subheader("LangGraph Trace (only non-benign attacks)")
         if trace:
             # Show all node steps for attack events, with clear descriptions
             summary_rows = []
@@ -139,7 +139,11 @@ try:
                         summary = f"Observed attack event: {attack} from {src_ip} to {dst_asset} ({dst_zone})"
                         summary_rows.append({"Node": node, "Summary": summary})
             if summary_rows:
-                st.dataframe(pd.DataFrame(summary_rows))
+                st.dataframe(
+                    pd.DataFrame(summary_rows),
+                    use_container_width=True,
+                    height=400
+                )
             else:
                 st.caption("No relevant trace entries yet.")
         else:
