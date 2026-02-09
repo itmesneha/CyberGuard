@@ -53,18 +53,14 @@ def run_simulation(shared, csv_path: str, speed_rows_per_sec: float, max_rows: i
 
             with shared.lock:
                 shared.processed += 1
-                shared.last_event = {
-                    "attack_family": event.get("attack_family"),
-                    "dst_zone": event.get("dst_zone"),
-                    "dst_asset": event.get("dst_asset"),
-                    "src_ip": event.get("src_ip"),
-                    "dst_ip": event.get("dst_ip"),
-                }
+                # Store the full event dict for last_event and recent_attacks
+                shared.last_event = dict(event)
                 if is_attack:
-                    shared.recent_attacks.append(shared.last_event)
+                    shared.recent_attacks.append(dict(event))
                     shared.recent_attacks = shared.recent_attacks[-50:]
 
             # LangGraph step
+            print(f"[runner] BEFORE invoke: attack_family={event.get('attack_family', 'benign')}, event={event}")
             if hasattr(global_state, "last_event"):
                 global_state.last_event = event
                 global_state = graph.invoke(global_state)
@@ -77,18 +73,17 @@ def run_simulation(shared, csv_path: str, speed_rows_per_sec: float, max_rows: i
                 last_action = global_state.get("last_action")
                 hosts = global_state.get("hosts")
                 trace = global_state.get("trace", [])
+            # Print after invoke to see if event changed
+            print(f"[runner] AFTER invoke: last_event={getattr(global_state, 'last_event', None) if hasattr(global_state, 'last_event') else global_state.get('last_event', None)}")
 
-            # apply action if any
-            if last_action:
-                twin.apply_action(last_action)
-                with shared.lock:
-                    shared.last_action = last_action
-
-            # update hosts + trace for UI
+            # apply action if any and update UI state atomically
             with shared.lock:
+                if last_action:
+                    twin.apply_action(last_action)
+                    shared.last_action = last_action
                 if hosts:
                     shared.hosts = {k: v.model_dump() if hasattr(v, 'model_dump') else v for k, v in hosts.items()}
-                shared.trace = list(trace)[-50:]  # show last 50 trace entries
+                shared.trace = list(trace)  # keep full trace for debugging
 
             # windowing (optional for UI)
             flushes = window_buffer.add(event)

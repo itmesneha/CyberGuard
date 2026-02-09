@@ -51,6 +51,9 @@ try:
         if stop:
             shared.stop_event.set()
 
+    # Manual refresh button
+    st.button("🔄 Refresh panels", on_click=lambda: None)
+
     # Live metrics
     m1, m2, m3 = st.columns(3)
     with shared.lock:
@@ -97,9 +100,48 @@ try:
         else:
             st.caption("No host state yet.")
 
-        st.subheader("LangGraph Trace (last 50)")
+        st.subheader("LangGraph Trace (last 50, actions and non-benign attacks)")
         if trace:
-            st.dataframe(pd.DataFrame(trace))
+            # Show all node steps for attack events, with clear descriptions
+            summary_rows = []
+            for t in trace:
+                event = t.get('event', {})
+                node = t.get('node', '').lower()
+                decision = t.get('decision')
+                msg = t.get('msg', '').lower()
+                attack = event.get('attack_family', 'benign').lower()
+                src_ip = event.get('src_ip', '')
+                dst_ip = event.get('dst_ip', '')
+                dst_asset = event.get('dst_asset', '')
+                dst_zone = event.get('dst_zone', '')
+                label = event.get('label', '')
+                # Only show for attacks
+                if attack != 'benign':
+                    if node == 'think':
+                        if decision and decision.get('type'):
+                            action_type = decision['type']
+                            action_target = decision.get('target', '')
+                            summary = f"Decision: {action_type.replace('_', ' ')} {action_target} for attack {attack} from {src_ip} to {dst_asset} ({dst_zone})"
+                        else:
+                            summary = f"Attack detected: {attack} from {src_ip} to {dst_asset} ({dst_zone}) — No action taken yet"
+                        summary_rows.append({"Node": node, "Summary": summary})
+                    elif node == 'act':
+                        if decision and decision.get('type'):
+                            action_type = decision['type']
+                            action_target = decision.get('target', '')
+                            summary = f"Action executed: {action_type.replace('_', ' ')} {action_target}"
+                        elif 'quarantine' in msg or 'isolate' in msg:
+                            summary = msg.capitalize()
+                        else:
+                            summary = "Action node: No action executed"
+                        summary_rows.append({"Node": node, "Summary": summary})
+                    elif node == 'observe':
+                        summary = f"Observed attack event: {attack} from {src_ip} to {dst_asset} ({dst_zone})"
+                        summary_rows.append({"Node": node, "Summary": summary})
+            if summary_rows:
+                st.dataframe(pd.DataFrame(summary_rows))
+            else:
+                st.caption("No relevant trace entries yet.")
         else:
             st.caption("Trace will appear after first events.")
 
