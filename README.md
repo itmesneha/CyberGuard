@@ -264,17 +264,3 @@ uv run mypy .
 - [ ] Policy engine with user-defined rules
 - [ ] Multi-tenancy support
 
-## 📄 License
-
-[Your License Here]
-
-## 👥 Contributors
-
-[Your Team/Contributors Here]
-
-## 🙏 Acknowledgments
-
-- CICIDS2017 Dataset for network traffic data
-- LangGraph for agent orchestration
-- Streamlit for rapid dashboard development
-
